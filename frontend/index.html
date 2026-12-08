@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Consultório Médico — Acesso e Pacientes</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; background: #f5f7fa; }
+    .card { background: #fff; padding: 20px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+    input, button { width: 100%; padding: 10px; margin: 6px 0 12px; box-sizing: border-box; }
+    button { background: #1d4ed8; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+    .msg { padding: 10px; border-radius: 6px; margin-bottom: 16px; display: none; }
+    .erro { background: #fee2e2; color: #991b1b; display: block; }
+    .ok { background: #dcfce7; color: #166534; display: block; }
+    .oculto { display: none; }
+  </style>
+</head>
+<body>
+  <h1>Sistema de Consultório Médico</h1>
+  <div id="mensagem" class="msg"></div>
+
+  <div id="painel-login" class="card">
+    <h2>Login</h2>
+    <form id="form-login">
+      <label>E-mail</label>
+      <input type="email" id="login-email" value="admin@consultorio.com" required />
+      <label>Senha</label>
+      <input type="password" id="login-senha" placeholder="Digite sua senha" required />
+      <button type="submit">Entrar</button>
+    </form>
+  </div>
+
+  <div id="painel-sistema" class="card oculto">
+    <h2>Cadastro de Paciente</h2>
+    <form id="form-paciente">
+      <label>Nome completo</label>
+      <input type="text" id="pac-nome" required />
+      <label>CPF</label>
+      <input type="text" id="pac-cpf" placeholder="000.000.000-00" required />
+      <label>E-mail</label>
+      <input type="email" id="pac-email" required />
+      <label>Telefone</label>
+      <input type="text" id="pac-telefone" placeholder="(11) 99999-9999" required />
+      <button type="submit">Salvar Paciente</button>
+    </form>
+
+    <h3>Pacientes cadastrados</h3>
+    <ul id="lista-pacientes"></ul>
+  </div>
+
+  <script>
+    const msgEl = document.getElementById("mensagem");
+    const painelLogin = document.getElementById("painel-login");
+    const painelSistema = document.getElementById("painel-sistema");
+    const listaPacientes = document.getElementById("lista-pacientes");
+
+    function mostrarMsg(texto, tipo) {
+      msgEl.textContent = texto;
+      msgEl.className = "msg " + tipo;
+    }
+
+    function validarCpfFront(cpf) {
+      const n = (cpf || "").replace(/\D/g, "");
+      if (n.length !== 11 || /^(\d)\1{10}$/.test(n)) return false;
+      let s1 = 0;
+      for (let i = 0; i < 9; i++) s1 += parseInt(n[i], 10) * (10 - i);
+      let d1 = (s1 * 10) % 11;
+      if (d1 === 10) d1 = 0;
+      let s2 = 0;
+      for (let i = 0; i < 10; i++) s2 += parseInt(n[i], 10) * (11 - i);
+      let d2 = (s2 * 10) % 11;
+      if (d2 === 10) d2 = 0;
+      return d1 === parseInt(n[9], 10) && d2 === parseInt(n[10], 10);
+    }
+
+    async function carregarPacientes() {
+      const resp = await fetch("/api/pacientes");
+      if (!resp.ok) return;
+      const dados = await resp.json();
+      listaPacientes.innerHTML = dados.map(
+        (p) => `<li><strong>${p.nome}</strong> — CPF: ${p.cpf} — ${p.email}</li>`
+      ).join("");
+    }
+
+    document.getElementById("form-login").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const resp = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: document.getElementById("login-email").value,
+          senha: document.getElementById("login-senha").value
+        })
+      });
+      const data = await resp.json();
+      if (!resp.ok) return mostrarMsg(data.erro || "Falha no login.", "erro");
+      mostrarMsg("Bem-vindo, " + data.usuario + "!", "ok");
+      painelLogin.classList.add("oculto");
+      painelSistema.classList.remove("oculto");
+      carregarPacientes();
+    });
+
+    document.getElementById("form-paciente").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const cpfDigitado = document.getElementById("pac-cpf").value;
+      if (!validarCpfFront(cpfDigitado)) {
+        return mostrarMsg("CPF inválido no front-end. Verifique os dígitos.", "erro");
+      }
+
+      const resp = await fetch("/api/pacientes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nome: document.getElementById("pac-nome").value,
+          cpf: cpfDigitado,
+          email: document.getElementById("pac-email").value,
+          telefone: document.getElementById("pac-telefone").value
+        })
+      });
+      const data = await resp.json();
+      if (!resp.ok) return mostrarMsg(data.erro || "Erro ao salvar paciente.", "erro");
+      mostrarMsg(data.mensagem, "ok");
+      e.target.reset();
+      carregarPacientes();
+    });
+  </script>
+</body>
+</html>
